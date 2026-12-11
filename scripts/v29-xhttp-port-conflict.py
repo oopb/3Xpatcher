@@ -124,3 +124,31 @@ func checkManagedXHTTPPortConflictTx(db *gorm.DB, candidate *model.Inbound, igno
 '''.replace("@@",chr(96))
 p.write_text(s)
 print("Added managed XHTTP port checks to upstream create/edit/enable transaction")
+
+# 3.12 checks the panel's own sockets when saving inbounds, changing panel
+# settings and restoring a database. Managed download listeners are separate
+# TCP sockets but are not represented by the inbound.Port DB column.
+panel = p.with_name("panel_listener.go")
+if panel.exists():
+    source = panel.read_text()
+    def panel_replace(old, new):
+        global source
+        if source.count(old) != 1:
+            raise SystemExit("panel_listener.go anchor missing or ambiguous: " + old[:100])
+        source = source.replace(old, new, 1)
+    panel_replace(
+        '''return ib.NodeID == nil && ib.Port == l.port &&
+		inboundTransports(ib.Protocol, ib.StreamSettings, ib.Settings)&transportTCP != 0 &&
+		listenOverlaps(l.bind, inboundBindAddr(ib))''',
+        '''if ib.NodeID != nil { return false }
+	if ib.Port == l.port &&
+		inboundTransports(ib.Protocol, ib.StreamSettings, ib.Settings)&transportTCP != 0 &&
+		listenOverlaps(l.bind, inboundBindAddr(ib)) { return true }
+	port, addr, enabled, err := managedXHTTPClaim(ib)
+	return err == nil && enabled && port == l.port && listenOverlaps(l.bind, addr)''')
+    panel_replace('Where("node_id IS NULL AND port IN ?", ports)',
+                  'Where("node_id IS NULL AND (port IN ? OR protocol = ?)", ports, model.VLESS)')
+    panel_replace('Where("node_id IS NULL AND enable = ? AND port IN ?", true, ports)',
+                  'Where("node_id IS NULL AND enable = ? AND (port IN ? OR protocol = ?)", true, ports, model.VLESS)')
+    panel.write_text(source)
+    print("Extended panel web/subscription socket protection to managed XHTTP")

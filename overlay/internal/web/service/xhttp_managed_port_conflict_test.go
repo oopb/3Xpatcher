@@ -41,7 +41,7 @@ func TestXHTTPManagedPortCollisionAgainstExistingManaged(t *testing.T) {
     seedInboundConflict(t,"existing-managed","0.0.0.0",2083,model.VLESS,testXHTTPManagedStream(9443,"0.0.0.0",true,"reality"),"{}")
     svc:=&InboundService{}
     // Another managed listener must not reserve the same port.
-    got,err:=svc.checkPortConflict(testXHTTPManagedInbound(2053,9443,"0.0.0.0"),0)
+    got,err:=svc.checkPortConflict(testXHTTPManagedInbound(2087,9443,"0.0.0.0"),0)
     if err!=nil || got==nil || got.Port!=9443 {t.Fatalf("managed/managed not detected: %v %v",got,err)}
     // Even a plain inbound must not take someone else's managed port.
     ordinary:=&model.Inbound{Tag:"ordinary",Listen:"0.0.0.0",Port:9443,Protocol:model.Trojan}
@@ -91,4 +91,16 @@ func TestXHTTPManagedPortEditingOwnActivePort(t *testing.T) {
     updated:=*old
     got,err:=(&InboundService{}).checkPortConflict(&updated,old.Id)
     if err!=nil || got!=nil {t.Fatalf("unchanged live managed port must be editable: %v %v",got,err)}
+}
+
+func TestXHTTPManagedPortPanelListener(t *testing.T) {
+    setupConflictDB(t)
+    // The upstream panel defaults to 2053 and its subscription server to 2096.
+    // Set the web port explicitly to keep the test independent of its defaults.
+    t.Setenv("XUI_PORT", "2053")
+    incoming := testXHTTPManagedInbound(2083,2053,"0.0.0.0")
+    got,err := (&InboundService{}).checkPortConflict(incoming,0)
+    if err != nil || got == nil || got.Port != 2053 {
+        t.Fatalf("managed port must respect panel web socket: %v %v",got,err)
+    }
 }
