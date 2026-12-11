@@ -29,7 +29,7 @@ func xhttpClientDownload(xhttp map[string]any) map[string]any {
 		port = p
 	}
 	security, _ := raw["security"].(string)
-	if address == "" || port < 1 || port > 65535 || (security != "tls" && security != "reality") {
+	if address == "" || port < 1 || port > 65535 || (security != "none" && security != "tls" && security != "reality") {
 		return nil
 	}
 
@@ -40,6 +40,17 @@ func xhttpClientDownload(xhttp map[string]any) map[string]any {
 		"security": security,
 	}
 	xhttpDown := map[string]any{}
+	// The download GET must use the listener's current session/padding shape.
+	// Copy only these client request fields, never the managed listener object.
+	for _, key := range []string{
+		"sessionIDPlacement", "sessionIDKey", "sessionIDTable", "sessionIDLength",
+		"seqPlacement", "seqKey", "xPaddingBytes", "xPaddingObfsMode", "xPaddingKey",
+		"xPaddingHeader", "xPaddingPlacement", "xPaddingMethod",
+	} {
+		if value, ok := xhttp[key]; ok {
+			xhttpDown[key] = value
+		}
+	}
 	if path, ok := xhttp["path"].(string); ok && path != "" {
 		// Same listener/path: never let a stale client override drift from
 		// the inbound after the administrator changes its path.
@@ -74,10 +85,13 @@ func xhttpClientDownload(xhttp map[string]any) map[string]any {
 		if host == "" {
 			host = sni
 		}
-	} else {
+	} else if security == "reality" {
 		rawReality, _ := raw["realitySettings"].(map[string]any)
 		sni, _ := rawReality["serverName"].(string)
-		publicKey, _ := rawReality["publicKey"].(string)
+		publicKey, _ := rawReality["password"].(string)
+		if publicKey == "" {
+			publicKey, _ = rawReality["publicKey"].(string)
+		}
 		if strings.TrimSpace(sni) == "" || strings.TrimSpace(publicKey) == "" {
 			return nil
 		}
@@ -113,7 +127,7 @@ func xhttpDownloadMihomo(download map[string]any, upstreamSecurity ...string) ma
 	out := map[string]any{
 		"server": download["address"],
 		"port": download["port"],
-		"tls": true,
+		"tls": download["security"] != "none",
 	}
 	xhttp, _ := download["xhttpSettings"].(map[string]any)
 	if xhttp != nil {
@@ -138,7 +152,7 @@ func xhttpDownloadMihomo(download map[string]any, upstreamSecurity ...string) ma
 			"public-key": real["publicKey"],
 			"short-id": real["shortId"],
 		}
-	} else {
+	} else if download["security"] == "tls" {
 		tls, _ := download["tlsSettings"].(map[string]any)
 		out["servername"] = tls["serverName"]
 		out["client-fingerprint"] = tls["fingerprint"]
@@ -150,6 +164,8 @@ func xhttpDownloadMihomo(download map[string]any, upstreamSecurity ...string) ma
 		if len(upstreamSecurity) > 0 && upstreamSecurity[0] == "reality" {
 			out["reality-opts"] = map[string]any{"public-key": ""}
 		}
+	} else if len(upstreamSecurity) > 0 && upstreamSecurity[0] == "reality" {
+		out["reality-opts"] = map[string]any{"public-key": ""}
 	}
 	return out
 }

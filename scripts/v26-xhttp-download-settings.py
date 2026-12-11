@@ -13,32 +13,52 @@ root = Path(sys.argv[1])
 def patch(path, old, new):
     target = root / path
     raw = target.read_text()
-    if new in raw:
+    if new and new in raw:
         return
     if old not in raw:
         raise SystemExit(f"XHTTP split patch anchor missing: {path}: {old[:100]!r}")
     target.write_text(raw.replace(old, new, 1))
 
 schema = 'frontend/src/schemas/protocols/stream/xhttp.ts'
+# 3.12 adds native XHTTP download support. The existing managed inbound UI
+# owns the listener metadata and must not render a second download toggle.
+# Retain upstream validation, normalization and the native outbound editor.
+native_download = "downloadSettings: z.record(z.string(), z.unknown()).optional()," in (root/schema).read_text()
+if native_download:
+    patch(schema, "    downloadSettings: z.record(z.string(), z.unknown()).optional(),\n", "")
+    native_ui = 'frontend/src/pages/inbounds/form/transport/xhttp.tsx'
+    patch(native_ui, "import { XhttpDownloadForm } from '@/lib/xray/forms/transport/XhttpDownloadForm';\n", "")
+    patch(native_ui, "      <XhttpDownloadForm mode={xhttpMode} />\n", "")
+    patch(native_ui,
+          "import { AutoComplete, Input, InputNumber, Switch } from 'antd';",
+          "import { AutoComplete, Input, InputNumber, Select, Switch } from 'antd';")
+    patch(native_ui,
+          "    name: 'streamSettings.xhttpSettings.downloadSettings',\n  });\n  const enableXmux",
+          "    name: 'streamSettings.xhttpSettings.enableDownloadSettings',\n  });\n  const enableXmux")
+    # The native link serializer copies the entire download object, including
+    # our server-only managedListener metadata. Use the allowlisted exporter.
+    patch('frontend/src/lib/xray/inbound-link.ts',
+          "  if (xhttp.downloadSettings && Object.keys(xhttp.downloadSettings).length > 0) {\n    extra.downloadSettings = xhttp.downloadSettings;\n  }\n", "")
 patch(schema,
     'export const XHttpStreamSettingsSchema = z.preprocess(',
     '''// Client outbound-only preferences. Stored on the inbound to generate
 // subscriptions; NEVER passed to the Xray server's XHTTP listener.
-export const XHttpDownloadSettingsSchema = z.object({
+export const XHttpDownloadSettingsSchema = z.looseObject({
   address: z.string().default(''),
   port: z.number().int().min(0).max(65535).default(0),
-  security: z.enum(['tls', 'reality']).default('tls'),
+  security: z.enum(['none', 'tls', 'reality']).default('tls'),
   network: z.literal('xhttp').default('xhttp'),
-  xhttpSettings: z.object({ host: z.string().default('') }).default({ host: '' }),
-  tlsSettings: z.object({
+  xhttpSettings: z.looseObject({ host: z.string().default(''), path: z.string().optional() }).default({ host: '' }),
+  tlsSettings: z.looseObject({
     serverName: z.string().default(''),
     fingerprint: z.string().default('chrome'),
     alpn: z.array(z.string()).default(['h2']),
   }).default({ serverName: '', fingerprint: 'chrome', alpn: ['h2'] }),
-  realitySettings: z.object({
+  realitySettings: z.looseObject({
     serverName: z.string().default(''),
     fingerprint: z.string().default('chrome'),
     publicKey: z.string().default(''),
+    password: z.string().optional(),
     shortId: z.string().default(''),
   }).default({ serverName: '', fingerprint: 'chrome', publicKey: '', shortId: '' }),
 });
@@ -49,7 +69,7 @@ patch(schema,
     '    enableXmux: z.boolean().default(false),',
     '''    enableXmux: z.boolean().default(false),
     // UI-only switch: do not infer its state from nested Controller fields.
-    enableDownloadSettings: z.boolean().default(false),
+    enableDownloadSettings: z.boolean().optional(),
     downloadSettings: XHttpDownloadSettingsSchema.optional(),''')
 
 # The enable flag is UI-only. Removing a disabled subobject before validation
@@ -58,6 +78,20 @@ patch(schema,
     '  delete o.sessionKey;\n  return o;',
     '''  delete o.sessionKey;
   if (o.enableDownloadSettings === false) delete o.downloadSettings;
+  const download = o.downloadSettings;
+  if (download && typeof download === 'object' && !Array.isArray(download)) {
+    const down = { ...(download as Record<string, unknown>) };
+    const rawReality = down.realitySettings;
+    if (rawReality && typeof rawReality === 'object' && !Array.isArray(rawReality)) {
+      const reality = { ...(rawReality as Record<string, unknown>) };
+      if (typeof reality.password === 'string' && reality.password) {
+        reality.publicKey = reality.password;
+        delete reality.password;
+      }
+      down.realitySettings = reality;
+    }
+    o.downloadSettings = down;
+  }
   return o;''')
 
 ui = 'frontend/src/pages/inbounds/form/transport/xhttp.tsx'
@@ -255,7 +289,7 @@ extra=extra.replace("""          <FormField
             />
           </FormField>""", """          <div style={{ marginBottom: 12 }}>
             <span style={{ marginRight: 12 }}>启用独立下行连接</span>
-            <Switch aria-label="启用独立下行连接" checked={clientDownload} onChange={onDownloadToggle} />
+            <Switch aria-label="启用独立下行连接" checked={clientDownload} disabled={!clientDownload && xhttpMode === 'stream-one'} onChange={onDownloadToggle} />
           </div>""")
 (root/ui).write_text(raw[:-len(anchor)] + '''      )}
 ''' + extra + '''    </>
@@ -271,6 +305,15 @@ patch(link,
     '''  const download = xhttp.downloadSettings;
   if (download?.address && download.port > 0) {
     const reality = download.security === 'reality';
+    const tls = download.security === 'tls';
+    const requestFields: Record<string, unknown> = {};
+    for (const key of [
+      'sessionIDPlacement', 'sessionIDKey', 'sessionIDTable', 'sessionIDLength',
+      'seqPlacement', 'seqKey', 'xPaddingBytes', 'xPaddingObfsMode', 'xPaddingKey',
+      'xPaddingHeader', 'xPaddingPlacement', 'xPaddingMethod',
+    ] as const) {
+      if (xhttp[key] !== undefined) requestFields[key] = xhttp[key];
+    }
     extra.downloadSettings = {
       address: download.address,
       port: download.port,
@@ -280,20 +323,21 @@ patch(link,
         realitySettings: {
           serverName: download.realitySettings.serverName,
           fingerprint: download.realitySettings.fingerprint || 'chrome',
-          publicKey: download.realitySettings.publicKey,
+          publicKey: download.realitySettings.password || download.realitySettings.publicKey,
           shortId: download.realitySettings.shortId,
         },
-      } : {
+      } : tls ? {
         tlsSettings: {
           serverName: download.tlsSettings.serverName,
           fingerprint: download.tlsSettings.fingerprint || 'chrome',
           alpn: download.tlsSettings.alpn?.length ? download.tlsSettings.alpn : ['h2'],
         },
-      }),
+      } : {}),
       xhttpSettings: {
+        ...requestFields,
         path: xhttp.path,
         mode: xhttp.mode,
-        host: download.xhttpSettings.host || xhttp.host || (reality ? '' : download.tlsSettings.serverName),
+        host: download.xhttpSettings.host || xhttp.host || (tls ? download.tlsSettings.serverName : ''),
       },
     };
   }
@@ -354,16 +398,37 @@ patch(jsonservice,
 \t\t\tdelete(xhttp, "downloadSettings")
 \t\t\tdelete(xhttp, "noSSEHeader")''')
 clash='internal/sub/clash_service.go'
-patch(clash,
-    '''\t// Direct fields: path, mode
-\tif v, ok := xhttp["path"].(string); ok && v != "" {''',
-    '''\tif download := xhttpClientDownload(xhttp); download != nil {
-\t\tif converted := xhttpDownloadMihomo(download); len(converted) > 0 {
-\t\t\topts["download-settings"] = converted
-\t\t}
-\t}
-\t// Direct fields: path, mode
-\tif v, ok := xhttp["path"].(string); ok && v != "" {''')
+if native_download:
+    # 3.12 factors request fields into a helper used for BOTH legs.
+    # Insert the sanitized download renderer at the outer wrapper only.
+    patch(clash,
+        '''	opts := xhttpClashRequestOpts(xhttp)
+	if down, ok := xhttp["downloadSettings"].(map[string]any); ok {
+		if opts == nil {
+			opts = map[string]any{}
+		}
+		opts["download-settings"] = xhttpClashDownload(down)
+	}
+	return opts''',
+        '''	opts := xhttpClashRequestOpts(xhttp)
+	if download := xhttpClientDownload(xhttp); download != nil {
+		if converted := xhttpDownloadMihomo(download); len(converted) > 0 {
+			if opts == nil { opts = map[string]any{} }
+			opts["download-settings"] = converted
+		}
+	}
+	return opts''')
+else:
+    patch(clash,
+        '''\t// Direct fields: path, mode
+    \tif v, ok := xhttp["path"].(string); ok && v != "" {''',
+        '''\tif download := xhttpClientDownload(xhttp); download != nil {
+    \t\tif converted := xhttpDownloadMihomo(download); len(converted) > 0 {
+    \t\t\topts["download-settings"] = converted
+    \t\t}
+    \t}
+    \t// Direct fields: path, mode
+    \tif v, ok := xhttp["path"].(string); ok && v != "" {''')
 
 
 # Hosts may override the uplink path per endpoint. Keep the nested download path

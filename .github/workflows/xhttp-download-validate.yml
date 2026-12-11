@@ -2,7 +2,7 @@ name: Validate XHTTP download split
 
 on:
   push:
-    branches: [feat/xhttp-download-settings, fix/xhttp-download-toggle, feat/xhttp-managed-reality-gateway, fix/xhttp-managed-listener-snapshot]
+    branches: [compat/v3.12.0, feat/xhttp-download-settings, fix/xhttp-download-toggle, feat/xhttp-managed-reality-gateway, fix/xhttp-managed-listener-snapshot]
   pull_request:
     paths:
       - scripts/v26-xhttp-download-settings.py
@@ -62,7 +62,7 @@ jobs:
         working-directory: source
         run: |
           go test ./internal/sub -run '^TestXhttpDownload' -count=1
-          go test ./internal/web/service -run '^(TestXHTTPManagedGateway|TestXHTTPManagedPort)' -count=1
+          go test ./internal/web/service -run '^(TestXHTTPManagedGateway|TestXHTTPManagedPort|TestValidateXhttpDownload|TestNormalizeStreamSettingsSyncsXhttpDownloadRequestShape)' -count=1
       - uses: actions/setup-node@v7
         with:
           node-version-file: source/.nvmrc

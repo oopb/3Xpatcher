@@ -18,18 +18,20 @@ def patch(path,old,new):
 
 p="frontend/src/schemas/protocols/stream/xhttp.ts"
 patch(p,
-"""  realitySettings: z.object({
+"""  realitySettings: z.looseObject({
     serverName: z.string().default(''),
     fingerprint: z.string().default('chrome'),
     publicKey: z.string().default(''),
+    password: z.string().optional(),
     shortId: z.string().default(''),
   }).default({ serverName: '', fingerprint: 'chrome', publicKey: '', shortId: '' }),
 });
 export type XHttpDownloadSettings""",
-"""  realitySettings: z.object({
+"""  realitySettings: z.looseObject({
     serverName: z.string().default(''),
     fingerprint: z.string().default('chrome'),
     publicKey: z.string().default(''),
+    password: z.string().optional(),
     shortId: z.string().default(''),
   }).default({ serverName: '', fingerprint: 'chrome', publicKey: '', shortId: '' }),
   // Private server listener parameters: never export into client subscriptions.

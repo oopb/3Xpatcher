@@ -271,3 +271,34 @@ func TestXhttpDownloadStandardExtraPreservesRealityFields(t *testing.T) {
     t.Fatalf("XHTTP downlink transport corrupted: %#v",transport)
   }
 }
+
+func TestXhttpDownloadNativePasswordAndRequestShape(t *testing.T) {
+    x := map[string]any{
+        "path": "/shared",
+        "sessionIDPlacement": "query",
+        "sessionIDKey": "sid",
+        "xPaddingBytes": "100-200",
+        "downloadSettings": map[string]any{
+            "address": "down.example.com", "port": float64(9443), "security": "reality",
+            "realitySettings": map[string]any{
+                "serverName": "example.com", "password": "client-key", "shortId": "abcd",
+            },
+            "managedListener": map[string]any{"privateKey": "SERVER_PRIVATE_NEVER_SUBSCRIBE"},
+        },
+    }
+    d := xhttpClientDownload(x)
+    if d == nil { t.Fatal("native REALITY password was not accepted") }
+    r := d["realitySettings"].(map[string]any)
+    if r["publicKey"] != "client-key" { t.Fatalf("wrong public key: %#v", r) }
+    req := d["xhttpSettings"].(map[string]any)
+    if req["sessionIDPlacement"] != "query" || req["sessionIDKey"] != "sid" || req["xPaddingBytes"] != "100-200" {
+        t.Fatalf("listener request shape missing: %#v", req)
+    }
+    for _, export := range []any{buildXhttpExtra(x), buildXhttpClashOpts(x)} {
+        b, err := json.Marshal(export)
+        if err != nil { t.Fatal(err) }
+        if strings.Contains(string(b), "SERVER_PRIVATE_NEVER_SUBSCRIBE") || strings.Contains(string(b), "managedListener") {
+            t.Fatalf("private listener metadata leaked: %s", b)
+        }
+    }
+}
