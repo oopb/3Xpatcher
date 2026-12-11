@@ -122,8 +122,8 @@ rep(
 )
 rep(
     'internal/web/service/xray.go',
-    '''\tinbounds, err := s.inboundService.GetAllInbounds()\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tfor _, inbound := range inbounds {''',
-    '''\tinbounds, err := s.inboundService.GetAllInbounds()\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tif err := sbox.Reconcile(); err != nil {\n\t\tlogger.Warning("supplemental sing-box reconcile failed:", err)\n\t}\n\tfor _, inbound := range inbounds {''',
+    '''\tinbounds, err := s.inboundService.GetAllInbounds()\n\tif err != nil {\n\t\treturn nil, err\n\t}\n''',
+    '''\tinbounds, err := s.inboundService.GetAllInbounds()\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tif err := sbox.Reconcile(); err != nil {\n\t\tlogger.Warning("supplemental sing-box reconcile failed:", err)\n\t}\n''',
 )
 rep(
     'internal/web/service/xray.go',

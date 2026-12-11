@@ -421,14 +421,14 @@ if native_download:
 else:
     patch(clash,
         '''\t// Direct fields: path, mode
-    \tif v, ok := xhttp["path"].(string); ok && v != "" {''',
+\tif v, ok := xhttp["path"].(string); ok && v != "" {''',
         '''\tif download := xhttpClientDownload(xhttp); download != nil {
-    \t\tif converted := xhttpDownloadMihomo(download); len(converted) > 0 {
-    \t\t\topts["download-settings"] = converted
-    \t\t}
-    \t}
-    \t// Direct fields: path, mode
-    \tif v, ok := xhttp["path"].(string); ok && v != "" {''')
+\t\tif converted := xhttpDownloadMihomo(download); len(converted) > 0 {
+\t\t\topts["download-settings"] = converted
+\t\t}
+\t}
+\t// Direct fields: path, mode
+\tif v, ok := xhttp["path"].(string); ok && v != "" {''')
 
 
 # Hosts may override the uplink path per endpoint. Keep the nested download path
