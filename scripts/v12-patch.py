@@ -21,12 +21,11 @@ def rep(rel: str, old: str, new: str) -> None:
 # import quirks can receive a format they actually understand.
 rep(
     "internal/sub/service.go",
-    "\tsubscriptionBody bool\n\t// usageShown emits info once per subscription identity, including twins.\n",
+    "\tsubscriptionBody bool\n",
     "\tsubscriptionBody bool\n\t// clientUserAgent is populated only for the raw /sub HTTP request. It is\n"
     "\t// intentionally request-scoped so panel QR/export and Clash/JSON output\n"
     "\t// keep their native formats.\n"
-    "\tclientUserAgent string\n"
-    "\t// usageShown emits info once per subscription identity, including twins.\n",
+    "\tclientUserAgent string\n",
 )
 rep(
     "internal/sub/service.go",
@@ -35,8 +34,8 @@ rep(
 )
 rep(
     "internal/sub/controller.go",
-    "\tsubReq := a.subService.ForRequest(host)\n\tsubReq.subscriptionBody = true\n\tsubs, _, _, traffic, err := subReq.getSubs(subId)\n",
-    "\tsubReq := a.subService.ForRequest(host)\n\tsubReq.subscriptionBody = true\n\tsubReq.clientUserAgent = userAgent\n\tsubs, _, _, traffic, err := subReq.getSubs(subId)\n",
+    "\tsubReq.subscriptionBody = true\n",
+    "\tsubReq.subscriptionBody = true\n\tsubReq.clientUserAgent = userAgent\n",
 )
 
 print("v12 client compatibility patch applied")
