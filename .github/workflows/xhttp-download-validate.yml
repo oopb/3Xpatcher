@@ -61,7 +61,7 @@ jobs:
       - name: Test XHTTP exports and compile dependent packages
         working-directory: source
         run: |
-          go test ./internal/sub -run '^TestXhttpDownload' -count=1
+          go test ./internal/sub -run '^(TestXhttpDownload|TestXhttpManagedReality|TestMihomoRealityDownload|TestWrappedXhttpDownloadExports)' -count=1
           go test ./internal/web/service -run '^(TestXHTTPManagedGateway|TestXHTTPManagedPort|TestValidateXhttpDownload|TestNormalizeStreamSettingsSyncsXhttpDownloadRequestShape)' -count=1
       - uses: actions/setup-node@v7
         with:

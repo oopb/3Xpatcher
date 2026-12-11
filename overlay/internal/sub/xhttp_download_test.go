@@ -302,3 +302,28 @@ func TestXhttpDownloadNativePasswordAndRequestShape(t *testing.T) {
         }
     }
 }
+
+func TestXhttpDownloadNativeIndependentPath(t *testing.T) {
+    x := map[string]any{
+        "path": "/upload", "downloadSettings": map[string]any{
+            "network": "xhttp", "address": "download.example.com",
+            "port": float64(443), "security": "tls",
+            "xhttpSettings": map[string]any{"path": "/download", "extra": map[string]any{
+                "xmux": map[string]any{"maxConnections": 2},
+            }},
+        },
+    }
+    d := xhttpClientDownload(x)
+    if d == nil { t.Fatal("native TLS download with implicit SNI was lost") }
+    req := d["xhttpSettings"].(map[string]any)
+    if req["path"] != "/download" || req["xmux"] == nil || d["port"] != float64(443) {
+        t.Fatalf("native fields lost: %#v", d)
+    }
+    raw := x["downloadSettings"].(map[string]any)
+    raw["managedListener"] = map[string]any{"enabled": true}
+    if got := xhttpClientDownload(x)["xhttpSettings"].(map[string]any)["path"]; got != "/upload" {
+        t.Fatalf("managed path must match shared listener: %v", got)
+    }
+    raw["port"] = float64(443.5)
+    if xhttpClientDownload(x) != nil { t.Fatal("fractional port must be rejected") }
+}

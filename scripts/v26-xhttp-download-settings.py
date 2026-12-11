@@ -321,23 +321,25 @@ patch(link,
       security: download.security,
       ...(reality ? {
         realitySettings: {
-          serverName: download.realitySettings.serverName,
-          fingerprint: download.realitySettings.fingerprint || 'chrome',
-          publicKey: download.realitySettings.password || download.realitySettings.publicKey,
-          shortId: download.realitySettings.shortId,
+          serverName: download.realitySettings?.serverName,
+          fingerprint: download.realitySettings?.fingerprint || 'chrome',
+          publicKey: download.realitySettings?.password || download.realitySettings?.publicKey,
+          shortId: download.realitySettings?.shortId,
         },
       } : tls ? {
         tlsSettings: {
-          serverName: download.tlsSettings.serverName,
-          fingerprint: download.tlsSettings.fingerprint || 'chrome',
-          alpn: download.tlsSettings.alpn?.length ? download.tlsSettings.alpn : ['h2'],
+          serverName: download.tlsSettings?.serverName,
+          fingerprint: download.tlsSettings?.fingerprint || 'chrome',
+          alpn: download.tlsSettings?.alpn?.length ? download.tlsSettings.alpn : ['h2'],
         },
       } : {}),
       xhttpSettings: {
         ...requestFields,
-        path: xhttp.path,
+        path: (!download.managedListener?.enabled && download.xhttpSettings?.path) || xhttp.path,
         mode: xhttp.mode,
-        host: download.xhttpSettings.host || xhttp.host || (tls ? download.tlsSettings.serverName : ''),
+        host: download.xhttpSettings?.host || xhttp.host || (tls ? download.tlsSettings?.serverName : '') || '',
+        ...(download.xhttpSettings?.headers ? { headers: download.xhttpSettings.headers } : {}),
+        ...(download.xhttpSettings?.xmux ? { xmux: download.xhttpSettings.xmux } : {}),
       },
     };
   }
@@ -414,6 +416,12 @@ if native_download:
 	if download := xhttpClientDownload(xhttp); download != nil {
 		if converted := xhttpDownloadMihomo(download); len(converted) > 0 {
 			if opts == nil { opts = map[string]any{} }
+			// Retain native header, connection reuse and certificate options
+			// from the sanitized download while keeping legacy security inheritance.
+			native := xhttpClashDownload(download)
+			for _, key := range []string{"headers", "reuse-settings", "skip-cert-verify", "fingerprint"} {
+				if value, ok := native[key]; ok { converted[key] = value }
+			}
 			opts["download-settings"] = converted
 		}
 	}

@@ -24,6 +24,7 @@ func xhttpClientDownload(xhttp map[string]any) map[string]any {
 	port := 0
 	switch p := raw["port"].(type) {
 	case float64:
+		if p < 1 || p > 65535 || p != float64(int(p)) { return nil }
 		port = int(p)
 	case int:
 		port = p
@@ -35,7 +36,7 @@ func xhttpClientDownload(xhttp map[string]any) map[string]any {
 
 	down := map[string]any{
 		"address": address,
-		"port": port,
+		"port": raw["port"],
 		"network": "xhttp",
 		"security": security,
 	}
@@ -60,12 +61,28 @@ func xhttpClientDownload(xhttp map[string]any) map[string]any {
 		xhttpDown["mode"] = mode
 	}
 	rawXHTTP, _ := raw["xhttpSettings"].(map[string]any)
+	// Xray wrapped extra replaces the outer transport except host/path/mode.
+	// Never copy the whole object: it may contain server-only metadata.
+	request := rawXHTTP
+	if inner, ok := rawXHTTP["extra"].(map[string]any); ok {
+		request = inner
+	}
+	for _, key := range []string{"headers", "xmux"} {
+		if value, ok := request[key]; ok { xhttpDown[key] = value }
+	}
+	managed, _ := raw["managedListener"].(map[string]any)
+	managedEnabled, _ := managed["enabled"].(bool)
+	if path, ok := rawXHTTP["path"].(string); ok && path != "" && !managedEnabled {
+		// A native unmanaged endpoint can use a reverse proxy with a different
+		// public path. Managed gateways still share the original listener path.
+		xhttpDown["path"] = path
+	}
 	host, _ := rawXHTTP["host"].(string)
 
 	if security == "tls" {
 		rawTLS, _ := raw["tlsSettings"].(map[string]any)
 		sni, _ := rawTLS["serverName"].(string)
-		if strings.TrimSpace(sni) == "" {
+		if strings.TrimSpace(sni) == "" && raw["network"] != "xhttp" && raw["method"] != "xhttp" {
 			return nil
 		}
 		fingerprint, _ := rawTLS["fingerprint"].(string)
@@ -80,6 +97,9 @@ func xhttpClientDownload(xhttp map[string]any) map[string]any {
 			tls["alpn"] = alpn
 		} else {
 			tls["alpn"] = []string{"h2"}
+		}
+		for _, key := range []string{"allowInsecure", "pinnedPeerCertSha256", "verifyPeerCertByName"} {
+			if value, ok := rawTLS[key]; ok { tls[key] = value }
 		}
 		down["tlsSettings"] = tls
 		if host == "" {
