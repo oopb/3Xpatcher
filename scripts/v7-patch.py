@@ -145,6 +145,6 @@ rep(
 )
 rep(
     'internal/web/web.go',
-    '''\tgo func() {\n\t\ttime.Sleep(time.Second * 5)\n\t\t_, _ = s.cron.AddJob(cadenceXrayTraffic, job.NewXrayTrafficJob())\n\t}()\n\n\t// Reconcile mtproto''',
-    '''\tgo func() {\n\t\ttime.Sleep(time.Second * 5)\n\t\t_, _ = s.cron.AddJob(cadenceXrayTraffic, job.NewXrayTrafficJob())\n\t}()\n\n\tsupplementalTrafficJob := job.NewSupplementalTrafficJob()\n\t_, _ = s.cron.AddJob(cadenceSupplementalTraffic, supplementalTrafficJob)\n\tgo supplementalTrafficJob.Run()\n\n\t// Reconcile mtproto''',
+    '''\t// Reconcile mtproto''',
+    '''\tsupplementalTrafficJob := job.NewSupplementalTrafficJob()\n\t_, _ = s.cron.AddJob(cadenceSupplementalTraffic, supplementalTrafficJob)\n\tgo supplementalTrafficJob.Run()\n\n\t// Reconcile mtproto''',
 )

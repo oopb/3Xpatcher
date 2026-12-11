@@ -2,7 +2,7 @@ name: Validate XHTTP download split
 
 on:
   push:
-    branches: [compat/v3.12.0, feat/xhttp-download-settings, fix/xhttp-download-toggle, feat/xhttp-managed-reality-gateway, fix/xhttp-managed-listener-snapshot]
+    branches: [main, compat/v3.12.0, feat/xhttp-download-settings, fix/xhttp-download-toggle, feat/xhttp-managed-reality-gateway, fix/xhttp-managed-listener-snapshot]
   pull_request:
     paths:
       - scripts/v26-xhttp-download-settings.py
